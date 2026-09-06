@@ -1,6 +1,6 @@
 'use server';
 
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Prisma } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 import { v2 as cloudinary } from 'cloudinary';
 
@@ -18,11 +18,19 @@ interface UploadedImageInfo {
     originalName: string;
 }
 
+/** PDF ile yüklenen faturanın bölünmemiş kaynak dosyası */
+interface UploadedSourcePdf extends UploadedImageInfo {
+    pageCount: number;
+    sizeBytes: number;
+}
+
 interface InvoicePayload {
     invoiceMeta: any;
     invoiceData: any;
     invoiceSummary: any;
     images?: UploadedImageInfo[];
+    /** Bölünmemiş kaynak PDF'ler — sayfa görsellerinin yerine geçmez, yanında durur */
+    sourcePdfs?: UploadedSourcePdf[];
     /** Mobilde masaüstü düzeltme kuyruğuna işaretlenen şüpheli hücreler */
     flaggedCells?: any[];
 }
@@ -58,6 +66,10 @@ export async function saveInvoice(invoicePayload: InvoicePayload, companyCode: s
                 modelUsed: company.model?.openrouterId ?? null,
                 creditsCost,
                 flaggedCells: invoicePayload.flaggedCells ?? [],
+                // Yalnızca PDF ile yüklenenlerde dolu; görsel taramalarda null kalır
+                sourcePdfs: invoicePayload.sourcePdfs?.length
+                    ? (invoicePayload.sourcePdfs as unknown as Prisma.InputJsonValue)
+                    : undefined,
             },
         });
 
@@ -75,6 +87,10 @@ export async function saveInvoice(invoicePayload: InvoicePayload, companyCode: s
                 data: imagesData,
             });
             console.log(`🖼️ ${imagesData.length} görsel referansı veritabanına kaydedildi.`);
+        }
+
+        if (invoicePayload.sourcePdfs?.length) {
+            console.log(`📄 ${invoicePayload.sourcePdfs.length} kaynak PDF arşivlendi.`);
         }
 
         revalidatePath('/admin/dashboard');

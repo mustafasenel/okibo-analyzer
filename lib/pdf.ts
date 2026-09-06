@@ -44,6 +44,12 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement): Promise<Blob> {
     });
 }
 
+/** Yüklenen PDF'in bölünmemiş hâli — arşivlenmek üzere ayrıca saklanır. */
+export interface SourcePdf {
+    file: File;
+    pageCount: number;
+}
+
 /** Bir sayfanın analiz girdisi: görsel her zaman üretilir, metin varsa eklenir. */
 export interface ExpandedPage {
     file: File;
@@ -184,9 +190,11 @@ export async function pdfToPageImages(
 export async function expandFilesToImages(
     files: File[],
     onProgress?: (info: { fileName: string; current: number; total: number }) => void
-): Promise<{ images: ExpandedPage[]; errors: string[] }> {
+): Promise<{ images: ExpandedPage[]; errors: string[]; sources: SourcePdf[] }> {
     const images: ExpandedPage[] = [];
     const errors: string[] = [];
+    // Bölünmemiş kaynak PDF'ler — arşiv için ayrıca saklanır
+    const sources: SourcePdf[] = [];
 
     for (const file of files) {
         if (isPdf(file)) {
@@ -195,6 +203,7 @@ export async function expandFilesToImages(
                     onProgress?.({ fileName: file.name, current, total })
                 );
                 images.push(...pages);
+                sources.push({ file, pageCount: pages.length });
             } catch (err) {
                 errors.push(err instanceof PdfError ? err.message : `${file.name} işlenemedi.`);
             }
@@ -206,5 +215,5 @@ export async function expandFilesToImages(
         }
     }
 
-    return { images, errors };
+    return { images, errors, sources };
 }

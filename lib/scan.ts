@@ -11,6 +11,12 @@ export interface UploadedImageInfo {
     originalName: string;
 }
 
+/** PDF ile yüklenen faturanın kaynak dosyası (bölünmemiş hâli). */
+export interface UploadedSourcePdf extends UploadedImageInfo {
+    pageCount: number;
+    sizeBytes: number;
+}
+
 const MAX_RETRIES = 3;
 
 // Analize gönderilen görsel için sıkıştırma.
@@ -78,6 +84,43 @@ export async function analyzeImage(
         throw new Error(errorData.error || 'Analiz başarısız oldu.');
     }
     return response.json();
+}
+
+/**
+ * Yüklenen PDF'i bölmeden, olduğu gibi Cloudinary'ye kaydeder (sonradan indirilebilsin).
+ *
+ * Dosya UZANTISIZ ve `raw` türünde gönderilir: Cloudinary hesaplarında ".pdf"
+ * teslimi varsayılan olarak kapalıdır ve dosya yüklense bile geri çekilirken 401
+ * döner. Uzantısız raw kayıt bayt bayt aynı içeriği 200 ile geri verir.
+ * Gerçek dosya adı originalName alanında saklanır.
+ */
+export async function uploadSourcePdf(
+    file: File,
+    pageCount: number,
+    signal?: AbortSignal
+): Promise<UploadedSourcePdf> {
+    const formData = new FormData();
+    // Uzantısız ad: "fatura.pdf" → "fatura"
+    const bareName = file.name.replace(/\.pdf$/i, '') || 'fatura';
+    formData.append('file', new Blob([file], { type: 'application/octet-stream' }), bareName);
+    formData.append('api_key', process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY!);
+    formData.append('upload_preset', process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET!);
+
+    const url = `https://api.cloudinary.com/v1_1/${process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME!}/raw/upload`;
+    const response = await fetchWithRetry(url, { method: 'POST', body: formData, signal });
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(`PDF yüklenemedi: ${errorData?.error?.message || response.status}`);
+    }
+    const data = await response.json();
+    return {
+        publicId: data.public_id,
+        url: data.secure_url,
+        originalName: file.name,
+        pageCount,
+        sizeBytes: file.size,
+    };
 }
 
 // Görseli sıkıştırıp Cloudinary'ye yükler. Analiz iptal edilirse istek de iptal edilir.

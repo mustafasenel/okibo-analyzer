@@ -27,6 +27,12 @@ model Invoice {
   // Eklemeli alan: mevcut PHP sorgularını etkilemez.
   flaggedCells    Json?
 
+  /// PDF ile yüklenen faturaların KAYNAK DOSYALARI, bölünmeden olduğu gibi.
+  /// Sayfa görselleri ayrıca InvoiceImage'da tutulur; bu alan onların yerine geçmez.
+  /// Biçim: [{ publicId, url, originalName, pageCount, sizeBytes }]
+  /// Eklemeli alan: mevcut PHP sorgularını etkilemez.
+  sourcePdfs      Json?
+
   // Relation to Company
   company         Company  @relation(fields: [companyCode], references: [code])
 

@@ -11,8 +11,8 @@ import ImageCapture from '@/components/scanner/ImageCapture';
 import ImageLightbox from '@/components/scanner/ImageLightbox';
 import PageOrderSheet from '@/components/scanner/PageOrderSheet';
 import AnalysisScreen from '@/components/scanner/AnalysisScreen';
-import { analyzeImage, uploadImage, normalizePageItems, UploadedImageInfo } from '@/lib/scan';
-import { expandFilesToImages, isPdf, type ExpandedPage } from '@/lib/pdf';
+import { analyzeImage, uploadImage, uploadSourcePdf, normalizePageItems, UploadedImageInfo, UploadedSourcePdf } from '@/lib/scan';
+import { expandFilesToImages, isPdf, type ExpandedPage, type SourcePdf } from '@/lib/pdf';
 import { assessSharpness } from '@/lib/quality';
 import { rotateImageFile } from '@/lib/image';
 import { checkUsageLimit, incrementScanCount } from '@/app/review/actions';
@@ -61,6 +61,9 @@ export default function Home() {
     /** Sayfa id → Cloudinary yükleme sözü. Analiz başlarken kuyruğa alınır,
      *  kaydetme anında yalnızca beklenir (çoğu o ana kadar bitmiş olur). */
     const uploadsRef = useRef<Map<string, Promise<UploadedImageInfo | null>>>(new Map());
+    /** Bölünmemiş kaynak PDF'ler ve yükleme sözleri (arşiv için) */
+    const sourcePdfsRef = useRef<SourcePdf[]>([]);
+    const sourceUploadRef = useRef<Promise<UploadedSourcePdf[]> | null>(null);
     const recaptureIdRef = useRef<string | null>(null);
     const cameraInputRef = useRef<HTMLInputElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -86,11 +89,13 @@ export default function Home() {
             setIsPreparing(true);
             setPrepareMessage(t('pdfPreparing'));
             try {
-                const { images, errors } = await expandFilesToImages(Array.from(fileList), ({ current, total }) =>
+                const { images, errors, sources } = await expandFilesToImages(Array.from(fileList), ({ current, total }) =>
                     setPrepareMessage(t('pdfProcessingPage', { current, total }))
                 );
                 if (errors.length > 0) setError(errors.join(' '));
                 incoming = images;
+                // Kaynak PDF'ler bölünmeden ayrıca arşivlenir (tek sayfa yeniden çekmede korunur)
+                if (!replaceId) sourcePdfsRef.current.push(...sources);
             } finally {
                 setIsPreparing(false);
                 setPrepareMessage('');
@@ -204,6 +209,7 @@ export default function Home() {
     /** Sayfa görsellerini arka planda, sınırlı eşzamanlılıkla Cloudinary'ye yükler. */
     const startUploads = (list: ScanPage[], signal: AbortSignal) => {
         uploadsRef.current = new Map();
+        sourceUploadRef.current = null;
         const queue = [...list];
 
         const resolvers = new Map<string, (v: UploadedImageInfo | null) => void>();
@@ -258,6 +264,16 @@ export default function Home() {
         // Görselleri okumayı BEKLEMEDEN yüklemeye başla: dosyalar hazır ve
         // yükleme, analiz süresinin içine gizlenirse kullanıcı hiç beklemez.
         startUploads(list, controller.signal);
+
+        // Kaynak PDF'ler de aynı anda arşive gider
+        sourceUploadRef.current = Promise.all(
+            sourcePdfsRef.current.map(src =>
+                uploadSourcePdf(src.file, src.pageCount, controller.signal).catch(err => {
+                    if ((err as any)?.name !== 'AbortError') console.error('Kaynak PDF yüklenemedi:', err);
+                    return null;
+                })
+            )
+        ).then(list => list.filter((x): x is UploadedSourcePdf => x !== null));
 
         // Aynı anda en fazla 2 sayfa okunur: "sırada" durumu ve gerçek ETA korunur,
         // toplam süre tek tek okumaya göre yarıya iner.
@@ -327,6 +343,14 @@ export default function Home() {
         );
         const uploaded = settled.filter((u): u is UploadedImageInfo => u !== null);
         sessionStorage.setItem('invoiceImages', JSON.stringify(uploaded));
+
+        // Kaynak PDF'ler (varsa) — sayfa görsellerinin yerine geçmez, yanında durur
+        const sourcePdfs = (await sourceUploadRef.current) ?? [];
+        if (sourcePdfs.length > 0) {
+            sessionStorage.setItem('invoiceSourcePdfs', JSON.stringify(sourcePdfs));
+        } else {
+            sessionStorage.removeItem('invoiceSourcePdfs');
+        }
         sessionStorage.removeItem('editingInvoiceId');
 
         // Okunamayan sayfanın kredisi alınmaz
@@ -338,6 +362,7 @@ export default function Home() {
         cancelRef.current = true;
         abortRef.current?.abort();   // devam eden yüklemeleri de iptal eder
         uploadsRef.current = new Map();
+        sourceUploadRef.current = null;
         setAnalyzing(false);
         setSaving(false);
         setEtaSeconds(null);

@@ -32,6 +32,8 @@ export default function ReviewPage() {
     const [invoiceData, setInvoiceData] = useState<InvoicePage[]>([]);
     const [invoiceSummary, setInvoiceSummary] = useState<InvoiceSummary | null>(null);
     const [invoiceImages, setInvoiceImages] = useState<UploadedImageInfo[]>([]);
+    /** Bölünmemiş kaynak PDF'ler (yalnızca PDF ile yüklenen faturalarda dolu) */
+    const [sourcePdfs, setSourcePdfs] = useState<any[]>([]);
     const [currentPage, setCurrentPage] = useState(0);
     const [detail, setDetail] = useState<{ row: number; field: SuspicionField } | null>(null);
     const [isSheetOpen, setIsSheetOpen] = useState(false);
@@ -44,6 +46,11 @@ export default function ReviewPage() {
 
     useEffect(() => {
         const resultJson = sessionStorage.getItem('analysisResult');
+        const sourceJson = sessionStorage.getItem('invoiceSourcePdfs');
+        if (sourceJson) {
+            try { setSourcePdfs(JSON.parse(sourceJson)); } catch { /* yoksay */ }
+        }
+
         const imagesJson = sessionStorage.getItem('invoiceImages');
         const viewId = sessionStorage.getItem('editingInvoiceId');
 
@@ -194,6 +201,7 @@ export default function ReviewPage() {
                     invoiceData,
                     invoiceSummary,
                     images: invoiceImages,
+                    sourcePdfs,
                     flaggedCells: buildFlaggedPayload(keys),
                 },
                 companyCode
@@ -201,6 +209,7 @@ export default function ReviewPage() {
             if (res.success) {
                 sessionStorage.removeItem('analysisResult');
                 sessionStorage.removeItem('invoiceImages');
+                sessionStorage.removeItem('invoiceSourcePdfs');
                 setSaved(true);
             } else {
                 setError(res.error || t('saveError'));
