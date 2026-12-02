@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { IconDashboard, IconHome, IconSettings, IconHelpCircle, IconCpu, IconPackage } from "@tabler/icons-react"
+import { IconDashboard, IconHome, IconSettings, IconHelpCircle, IconCpu, IconPackage, IconKey } from "@tabler/icons-react"
 import { NavMain } from "@/components/admin/nav-main"
 import { NavUser } from "@/components/admin/nav-user"
 import {
@@ -38,6 +38,11 @@ export function AppSidebar({ user, ...props }: AppSidebarProps) {
       title: "Paketler",
       url: "/admin/packages",
       icon: IconPackage,
+    },
+    {
+      title: "API Anahtarları",
+      url: "/admin/api-keys",
+      icon: IconKey,
     },
     {
       title: "Ana Uygulama",

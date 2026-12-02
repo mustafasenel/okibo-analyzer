@@ -3,9 +3,9 @@
 // mevcut görsel akışına (analiz → kredi → yükleme → review) hiç dokunmadan besleyebilmek.
 
 // Analiz kalitesi için hedeflenen sayfa genişliği (OCR doğruluğu ↔ boyut dengesi)
-const TARGET_WIDTH = 1800;
-const MAX_SCALE = 4;
-const JPEG_QUALITY = 0.9;
+export const TARGET_WIDTH = 1800;
+export const MAX_SCALE = 4;
+export const JPEG_QUALITY = 0.9;
 
 // Tek seferde işlenebilecek azami sayfa (mobil bellek koruması)
 export const MAX_PDF_PAGES = 30;
@@ -62,7 +62,7 @@ export interface ExpandedPage {
  * Taranmış PDF'ler ya boş ya da birkaç anlamsız karakter döndürür; fatura metni ise
  * hem uzundur hem de bol rakam içerir. Emin olmadığımızda görsele düşeriz.
  */
-function isUsableText(text: string): boolean {
+export function isUsableText(text: string): boolean {
     const compact = text.replace(/\s+/g, '');
     if (compact.length < 120) return false;
     const digits = (compact.match(/\d/g) ?? []).length;
@@ -74,7 +74,7 @@ function isUsableText(text: string): boolean {
  * Parçalar y koordinatına göre satırlara, satır içinde x'e göre soldan sağa dizilir —
  * böylece sütun sırası (koli, içerik, miktar, fiyat, tutar) bozulmadan kalır.
  */
-async function extractPageText(page: any): Promise<string> {
+export async function extractPageText(page: any): Promise<string> {
     const content = await page.getTextContent();
     const rows = new Map<number, { x: number; s: string }[]>();
 

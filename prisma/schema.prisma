@@ -33,6 +33,9 @@ model Invoice {
   /// Eklemeli alan: mevcut PHP sorgularını etkilemez.
   sourcePdfs      Json?
 
+  /// 'api' = /api/v1 ile kaydedildi; yoksa mobil. PHP Mongo okuyucusu source:'api' olanları atlar.
+  source          String?
+
   // Relation to Company
   company         Company  @relation(fields: [companyCode], references: [code])
 
@@ -41,12 +44,17 @@ model Invoice {
 
   // PHP side reads by companyCode + status
   @@index([companyCode, status])
+  @@index([companyCode, createdAt])
 }
 
 enum Status {
   PENDING
   PROCESSING
   COMPLETED
+  /// PHP tarafının yazdığı durumlar (canlı veride var). Eksikken bu belgeleri
+  /// okuyan her Prisma sorgusu "Value not found in enum" hatası veriyordu.
+  DONE
+  CANCELLED
 }
 
 model Company {
@@ -118,4 +126,45 @@ model InvoiceImage {
 
   // Relation to Invoice
   invoice      Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model ApiKey {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  companyId   String    @db.ObjectId
+  name        String
+  keyPrefix   String
+  keyHash     String    @unique
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  @@index([companyId])
+}
+
+enum ApiAnalysisStatus {
+  READY
+  SAVED
+}
+
+model ApiAnalysis {
+  id               String            @id @default(auto()) @map("_id") @db.ObjectId
+  companyId        String            @db.ObjectId
+  apiKeyId         String            @db.ObjectId
+  status           ApiAnalysisStatus @default(READY)
+  okPages          Int
+  creditMultiplier Int
+  creditsCost      Int               // okPages × creditMultiplier; analiz anındaki fiyat = kayıtta düşülen
+  modelUsed        String?           // firmanın atanmış modeli (saveInvoice ile aynı anlam)
+  invoiceMeta      Json
+  invoiceData      Json
+  invoiceSummary   Json?
+  flaggedCells     Json
+  images           Json              // [{publicId,url,originalName,pageNumber}]
+  sourcePdfs       Json?             // [{publicId,url,originalName,pageCount,sizeBytes}]
+  pages            Json              // sayfa raporu (§4.1)
+  invoiceId        String?           @db.ObjectId
+  savedAt          DateTime?
+  createdAt        DateTime          @default(now())
+  expiresAt        DateTime
+  @@index([companyId, status])
+  @@index([expiresAt])
 }

@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: true,
   },
+  // Sunucu PDF render'ı (lib/server/pdf-node.ts): bundle'a alınmaz, node_modules'tan yüklenir
+  serverExternalPackages: ['pdfjs-dist', '@napi-rs/canvas'],
   
   // PWA için gerekli headers
   async headers() {
