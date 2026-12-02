@@ -119,11 +119,15 @@ async function resetCreditsIfNewMonth(
     const now = new Date();
     const resetDate = new Date(resetAt);
     if (now.getMonth() !== resetDate.getMonth() || now.getFullYear() !== resetDate.getFullYear()) {
-        await prisma.company.update({
-            where: { code: companyCode },
+        // Koşullu sıfırlama: yalnız okuduğumuz creditResetAt hâlâ duruyorsa. Arada başka bir istek
+        // (ör. API kaydı) ayı zaten sıfırlayıp kredi yazdıysa onu ezmeyiz; güncel değeri okuruz.
+        const res = await prisma.company.updateMany({
+            where: { code: companyCode, creditResetAt: resetAt },
             data: { usedCredits: 0, creditResetAt: now },
         });
-        return 0;
+        if (res.count === 1) return 0;
+        const fresh = await prisma.company.findUnique({ where: { code: companyCode }, select: { usedCredits: true } });
+        return fresh?.usedCredits ?? 0;
     }
     return usedCredits;
 }
@@ -177,12 +181,13 @@ export async function incrementScanCount(companyCode: string, scanCount: number 
             return { success: false, message: "Geçersiz firma kodu." };
         }
 
-        const usedCredits = await resetCreditsIfNewMonth(companyCode, company.creditResetAt, company.usedCredits);
+        await resetCreditsIfNewMonth(companyCode, company.creditResetAt, company.usedCredits);
         const cost = scanCount * resolveMultiplier(company.model);
 
+        // Atomik artırma: okunan değerin üzerine yazmak, arada yapılan API kaydının kredisini ezerdi.
         await prisma.company.update({
             where: { code: companyCode },
-            data: { usedCredits: usedCredits + cost },
+            data: { usedCredits: { increment: cost } },
         });
 
         // Revalidate admin dashboard to update credit usage
