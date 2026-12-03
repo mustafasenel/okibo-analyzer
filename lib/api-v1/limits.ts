@@ -15,8 +15,7 @@ export const ANALYZE_MAX_CONCURRENT_GLOBAL = 2;
 
 export const MAX_FILE_BYTES = 15 * 1024 * 1024;
 export const MAX_REQUEST_BYTES = 40 * 1024 * 1024;
-// API'ye özel: PHP büyük PDF gönderir. Mobil sınırı (lib/pdf.ts MAX_PDF_PAGES = 30)
-// bilerek ayrı tutulur; telefon tarayıcısında 100 sayfa render etmek ağır.
+// İstek başına toplam sayfa. Mobil sınırı da aynı değerdir (lib/pdf.ts MAX_PDF_PAGES).
 export const MAX_PAGES = 100;
 // Sunucu PDF render tuvali tavanı (piksel). Normal fatura sayfası ~4,5 MP; dev MediaBox'lı
 // bir sayfa ölçek 1'de bile yüzlerce MB tuval açardı. Aşılırsa ölçek küçültülür (< 1 olabilir).

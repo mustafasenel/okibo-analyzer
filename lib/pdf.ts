@@ -8,7 +8,7 @@ export const MAX_SCALE = 4;
 export const JPEG_QUALITY = 0.9;
 
 // Tek seferde işlenebilecek azami sayfa (mobil bellek koruması)
-export const MAX_PDF_PAGES = 30;
+export const MAX_PDF_PAGES = 100;
 
 export function isPdf(file: File): boolean {
     return file.type === 'application/pdf' || /\.pdf$/i.test(file.name);

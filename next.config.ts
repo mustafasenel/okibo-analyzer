@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
   },
   // Sunucu PDF render'ı (lib/server/pdf-node.ts): bundle'a alınmaz, node_modules'tan yüklenir
   serverExternalPackages: ['pdfjs-dist', '@napi-rs/canvas'],
+  // 100 sayfalık faturanın kaydı (saveInvoice) varsayılan 1 MB sınırını aşabiliyor
+  experimental: { serverActions: { bodySizeLimit: '4mb' } },
   
   // PWA için gerekli headers
   async headers() {
