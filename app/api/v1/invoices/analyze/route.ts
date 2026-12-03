@@ -2,7 +2,8 @@
 import { acquireAnalyze, authenticate } from '@/lib/server/api-auth';
 import { analyzeFiles } from '@/lib/server/scan-pipeline';
 import { ApiError } from '@/lib/api-v1/errors';
-import { errorResponse, json } from '@/lib/api-v1/http';
+import { errorPayload, errorResponse, json } from '@/lib/api-v1/http';
+import { runWithProgress, wantsNdjson } from '@/lib/api-v1/progress-stream';
 import { MAX_REQUEST_BYTES } from '@/lib/api-v1/limits';
 
 export const runtime = 'nodejs';
@@ -42,6 +43,18 @@ export async function POST(req: Request) {
         const files = [...form.values()].filter((v): v is File => typeof v !== 'string');
         if (files.length === 0) {
             throw new ApiError('VALIDATION_ERROR', 'At least one file is required.');
+        }
+
+        // Akışlı yol: slotu analiz bitince akış yardımcısı bırakır (Response erken döner)
+        if (wantsNdjson(req)) {
+            const release = slots.release.bind(slots);
+            slots = null;
+            return await runWithProgress((onProgress, signal) => analyzeFiles(ctx, files, signal, onProgress), {
+                signal: req.signal,
+                release,
+                errorPayload,
+                okStatus: 201,
+            });
         }
 
         // 5-14

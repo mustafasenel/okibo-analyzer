@@ -140,6 +140,22 @@ Treat unknown extra keys as allowed.
 
 Retrying a failed analyze costs nothing (credits are charged on save only).
 
+**Optional progress stream.** Send `Accept: application/x-ndjson` to receive page progress while the analysis runs. Without that header the response is exactly the single JSON body described above.
+
+- Errors that happen before the analysis starts (401, 402, 411, 413, 415, 422, 429, ...) are still returned as a normal JSON error with the usual HTTP status.
+- Once the files and credits are checked, the server answers `200` with `Content-Type: application/x-ndjson; charset=utf-8`. Every line is one JSON object ending in `\n`:
+
+```
+{"event":"progress","done":0,"failed":0,"total":12}
+{"event":"progress","done":1,"failed":0,"total":12}
+...
+{"event":"result","status":201,"body":{ ...the normal analyze response... }}
+```
+
+- `done` = pages processed (read or failed), `failed` = pages that could not be read, `total` = pages in the request. If no line is produced for 10 seconds, the last `progress` line is repeated so proxies do not drop the idle connection.
+- The last line is always `result`. `status` and `body` are what the plain endpoint would have returned (`201` and the draft, or an error such as `{"error":{"code":"ANALYSIS_FAILED",...}}` with `status` 502). Read the outcome from this line: the HTTP status of the stream itself is `200`. The stream ends after it.
+- Closing the connection aborts the analysis, as in the plain mode.
+
 **Errors:** 400 `VALIDATION_ERROR` (not multipart, no file, image cannot be decoded), 401, 402 `INSUFFICIENT_CREDITS`, 403, 411, 413, 415, 422 (`TOO_MANY_PAGES`, `PDF_PASSWORD_PROTECTED`, `PDF_UNREADABLE`), 429, 502 `ANALYSIS_FAILED` (no page could be read, or the client disconnected; no draft, no charge), 503 `SERVICE_UNAVAILABLE`, 500.
 
 ### 4.2 `POST /invoices`

@@ -20,6 +20,7 @@ import { buildFlaggedCells } from '@/lib/flagged';
 import { creditCost, effectiveUsed, remaining, resolveMultiplier } from '@/lib/credits';
 import { ApiError } from '@/lib/api-v1/errors';
 import { sniffFileKind, type FileKind } from '@/lib/api-v1/sniff';
+import type { OnProgress } from '@/lib/api-v1/progress-stream';
 import {
     ANALYSIS_TTL_MS,
     MAX_FILE_BYTES,
@@ -203,7 +204,13 @@ function cleanupExpiredDrafts(companyId: string, companyCode: string, now: Date)
     })().catch(() => console.error(`[api-v1] expired draft cleanup failed (${companyCode})`));
 }
 
-export async function analyzeFiles(ctx: ApiContext, files: File[], signal: AbortSignal): Promise<AnalyzeResponse> {
+// onProgress (isteğe bağlı): kredi ön kontrolünden sonra (0 sayfa) ve her sayfa bitince çağrılır; fırlatmamalıdır.
+export async function analyzeFiles(
+    ctx: ApiContext,
+    files: File[],
+    signal: AbortSignal,
+    onProgress?: OnProgress,
+): Promise<AnalyzeResponse> {
     if (files.length === 0) throw new ApiError('VALIDATION_ERROR', 'At least one file is required.');
 
     // 5, 7 (render'dan önce sayım)
@@ -223,6 +230,8 @@ export async function analyzeFiles(ctx: ApiContext, files: File[], signal: Abort
         throw new ApiError('INSUFFICIENT_CREDITS', 'Insufficient credits', { required, remaining: left });
     }
 
+    onProgress?.(0, 0, totalPages);
+
     // 6
     const { pages, sourcePdfs } = await expandFiles(checked);
 
@@ -238,6 +247,8 @@ export async function analyzeFiles(ctx: ApiContext, files: File[], signal: Abort
     const pageUploads: (CloudinaryRef | null)[] = pages.map(() => null);
     const pdfUploads: (CloudinaryRef | null)[] = sourcePdfs.map(() => null);
 
+    let donePages = 0;
+    let failedPages = 0;
     const readPool = runPool(
         pages,
         PIPELINE_CONCURRENCY,
@@ -257,6 +268,9 @@ export async function analyzeFiles(ctx: ApiContext, files: File[], signal: Abort
                 console.error(`[api-v1] page ${i + 1} analysis error (${ctx.companyCode})`);
                 outcomes[i] = { ok: false, inputMode: outcomes[i].inputMode, durationMs: Date.now() - t0, error: 'INTERNAL' };
             }
+            donePages++;
+            if (!outcomes[i].ok) failedPages++;
+            onProgress?.(donePages, failedPages, pages.length);
         },
         () => signal.aborted,
     );

@@ -7,7 +7,8 @@ export function json(body: unknown, status = 200, headers?: Record<string, strin
 }
 
 // ApiError dışındaki her şey 500 INTERNAL_ERROR olur; ayrıntı sızdırılmaz.
-export function errorResponse(e: unknown) {
+// Normal yanıt (errorResponse) ve ndjson akışının son satırı aynı gövdeyi kullanır.
+export function errorPayload(e: unknown): { status: number; body: unknown; headers: Record<string, string> } {
     if (!(e instanceof ApiError)) {
         // Yanıta sızdırılmaz ama canlıda 500'ün nedeni görünsün. İstek gövdesi ve anahtar loglanmaz.
         // Dışarıdan gelen hata metni bağlantı dizesi ya da anahtar taşıyabilir: maskele
@@ -27,9 +28,14 @@ export function errorResponse(e: unknown) {
     if (err.code === 'UNAUTHORIZED') {
         headers['WWW-Authenticate'] = 'Bearer';
     }
-    return json(
-        { error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) } },
-        err.status,
+    return {
+        status: err.status,
+        body: { error: { code: err.code, message: err.message, ...(err.details ? { details: err.details } : {}) } },
         headers,
-    );
+    };
+}
+
+export function errorResponse(e: unknown) {
+    const { status, body, headers } = errorPayload(e);
+    return json(body, status, headers);
 }
